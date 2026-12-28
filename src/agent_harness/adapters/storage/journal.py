@@ -224,6 +224,13 @@ class Journal:
                 approval_id=s.approval.id if s.approval else None,
                 duration_ms=duration,
                 details=SafeDetails(
+                    tool=s.call.name
+                    if s.call and event in {"tool", "approval"}
+                    else None,
+                    task_revision=s.task_state.revision if s.task_state else None,
+                    evidence_count=len(s.task_state.evidence_refs)
+                    if s.task_state
+                    else None,
                     step=s.budget.steps if s.budget else 0,
                     retries=s.budget.total_retries if s.budget else 0,
                     dependency=dep,

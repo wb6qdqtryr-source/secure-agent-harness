@@ -41,7 +41,13 @@ async def test_contract(provider):
                 "type": "json_object"
             }
         else:
-            assert body["model"] == "main" and len(body["tools"]) == 2
+            assert body["model"] == "main"
+            assert {t["function"]["name"] for t in body["tools"]} == {
+                "read_workspace_file",
+                "write_workspace_file",
+                "list_workspace_files",
+                "search_workspace",
+            }
             assert all(
                 not t["function"]["parameters"]["additionalProperties"]
                 for t in body["tools"]

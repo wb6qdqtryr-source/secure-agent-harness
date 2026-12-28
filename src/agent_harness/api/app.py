@@ -48,10 +48,16 @@ def view(s):
 
 
 def build_app(
-    harness: Harness, keys: dict[UUID, str], *, close_client=None, mock=False
+    harness: Harness,
+    keys: dict[UUID, str],
+    *,
+    close_client=None,
+    mock=False,
+    demo=None,
+    origin=None,
 ):
     if (
-        (not keys and not mock)
+        (not keys and not mock and not demo)
         or any(
             not isinstance(k, str)
             or not k.isascii()
@@ -189,5 +195,5 @@ def build_app(
         return {"decision": await harness.memories.delete(owner, mid)}
 
     app.mount("/memory", memory)
-    mount_web(app, harness, mock, view, Decision)
+    mount_web(app, harness, mock, view, Decision, demo=demo, origin=origin)
     return app

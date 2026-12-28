@@ -6,8 +6,10 @@ from uuid import uuid4
 
 from agent_harness.domain.models import (
     FileRef,
+    ListArgs,
     MemoryArgs,
     Observation,
+    SearchArgs,
     TaskSpec,
     TaskState,
     TaskStep,
@@ -65,6 +67,16 @@ def clarify(s, revision, now, prompt, spec):
     s.budget.checkpoint = now
 
 
+def discovery_paths(task):
+    if task.allowed_paths is not None:
+        return task.allowed_paths
+    text = " ".join([task.goal, *task.constraints, *task.success_criteria])
+    return (
+        FILE.findall(re.sub(r"(?:请)?(?:读取|查看|总结|写入|保存到)", " ", text))
+        or None
+    )
+
+
 def in_scope(task, call):
     step = task.current
     if not step or (step.tool and step.tool != call.name):
@@ -77,6 +89,8 @@ def in_scope(task, call):
             not task.memory_topics
             or normalize(call.args.topic) in {normalize(t) for t in task.memory_topics}
         )
+    if isinstance(call.args, (ListArgs, SearchArgs)):
+        return not step.path and task.allowed_paths != []
     path = call.args.path
     if task.allowed_paths is not None and path not in task.allowed_paths:
         return False
@@ -91,9 +105,7 @@ def in_scope(task, call):
             return False
     elif task.allowed_paths is None:
         # M1 free text may name a concrete file without a structured plan.
-        names = FILE.findall(
-            re.sub(r"(?:请)?(?:读取|查看|总结|写入|保存到)", " ", text)
-        )
+        names = discovery_paths(task)
         if names and path not in names:
             return False
     if isinstance(call.args, WriteArgs) and step.expected_sha256:
@@ -117,7 +129,7 @@ def observe(s, result, now):
     if s.budget.evidence and s.budget.evidence != version:
         s.budget.repeats = 1
     s.budget.evidence = version
-    path = "" if memory else call.args.path
+    path = getattr(call.args, "path", "")
     s.history.append(
         Observation(
             name=call.name,
@@ -132,7 +144,11 @@ def observe(s, result, now):
     files = task.key_files
     step = task.current
     progress = memory and result != "unchanged"
-    if not memory:
+    if not memory and not path:
+        progress = not any(
+            obs.request == call.args and obs.result == result for obs in s.history[:-1]
+        )
+    if path:
         progress = not any(f.path == path and f.version == version for f in files)
         files = [f for f in files if f.path != path][-4:] + [
             FileRef(
