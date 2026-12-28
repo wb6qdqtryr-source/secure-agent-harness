@@ -1,9 +1,10 @@
-"""Loopback-only UI with isolated browser principals and no API key in the page."""
+"""Loopback Web UI with optional HTTPS access for Render-hosted Mock Demo."""
 
 import asyncio
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -96,6 +97,11 @@ def mount_web(app, harness, mock, view, decision_model):
         raise RuntimeError("invalid browser signing key")
     mode = "Mock Demo" if mock else "Real LLM"
 
+    # Render terminates TLS before forwarding HTTP to the container.
+    render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").lower() if mock else ""
+    if not re.fullmatch(r"[a-z0-9-]+\.onrender\.com", render_host):
+        render_host = None
+
     def signature(value):
         return hmac.digest(key, (mode + value).encode(), "sha256").hex()
 
@@ -109,24 +115,32 @@ def mount_web(app, harness, mock, view, decision_model):
             pass
         raise HTTPException(401, "browser session required")
 
-    def sign_in(response):
+    def sign_in(response, *, secure=False):
         value = f"{uuid4()}.{int(time.time()) + TTL}"
         response.set_cookie(
             COOKIE,
             f"{value}.{signature(value)}",
             max_age=TTL,
             httponly=True,
+            secure=secure,
             samesite="strict",
             path="/web",
         )
 
     def same_origin(request: Request):
-        if request.url.hostname not in {"127.0.0.1", "localhost", "::1"}:
-            raise HTTPException(403, "local access only")
+        hosts = request.headers.getlist("host")
+        if len(hosts) != 1:
+            raise HTTPException(403, "invalid host")
+        if render_host and hosts[0].lower() in {render_host, f"{render_host}:443"}:
+            origin = f"https://{render_host}"
+        elif request.url.hostname in {"127.0.0.1", "localhost", "::1"}:
+            origin = str(request.base_url).rstrip("/")
+        else:
+            raise HTTPException(403, "untrusted host")
         if request.method != "GET" and (
-            request.headers.getlist("origin") != [str(request.base_url).rstrip("/")]
+            request.headers.getlist("origin") != [origin]
             or request.headers.getlist("x-harness-request") != ["1"]
-            or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+            or request.headers.getlist("sec-fetch-site") not in ([], ["same-origin"])
         ):
             raise HTTPException(403, "origin rejected")
 
@@ -143,7 +157,7 @@ def mount_web(app, harness, mock, view, decision_model):
             authenticate(request)
         except HTTPException:
             if mock:
-                sign_in(response)
+                sign_in(response, secure=request.url.hostname == render_host)
             else:
                 authenticated = False
         return {"mode": mode, "authenticated": authenticated, "presets": PRESETS}
