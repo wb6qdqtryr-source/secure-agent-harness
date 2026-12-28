@@ -5,15 +5,20 @@ from pathlib import Path
 
 from agent_harness.domain.models import TOOLS, ToolCall, digest
 
+DESCRIPTIONS = {
+    "list_workspace_files": "List permitted existing files and byte sizes. No arguments.",
+    "search_workspace": "Search permitted UTF-8 files for a literal keyword. Return matching lines with path and line number.",
+    "read_workspace_file": "Read one UTF-8 file. Use a path returned by list_workspace_files.",
+    "write_workspace_file": "Propose creating or replacing one UTF-8 file. The service requests human approval before writing.",
+}
+
 SCHEMAS = tuple(
     {
         "type": "function",
         "function": {
             "name": name,
             "parameters": model.model_json_schema(),
-            "description": "Read a UTF-8 file."
-            if name.startswith("read")
-            else "Create or replace a UTF-8 file after human approval.",
+            "description": DESCRIPTIONS[name],
         },
     }
     for name, model in TOOLS.items()
@@ -37,14 +42,20 @@ class Workspace:
         path.mkdir(mode=0o700, exist_ok=True)
         return path
 
-    async def execute(self, owner, call: ToolCall, op: str, expected=None):
+    async def execute(
+        self, owner, call: ToolCall, op: str, expected=None, *, allowed_paths=None
+    ):
         if digest(call.name, call.args) != call.args_digest:
             raise FileError("unsafe_file")
         if op == "write" and (
             call.risk != "danger_write" or call.status != "executing" or not expected
         ):
             raise FileError("file_denied")
+        if call.name in {"list_workspace_files", "search_workspace"} and op != "read":
+            raise FileError("file_denied")
         payload = dict(
+            tool=call.name,
+            allowed_paths=allowed_paths,
             root=str(self.directory(owner)),
             op=op,
             key=call.idempotency_key,

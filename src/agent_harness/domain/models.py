@@ -28,6 +28,14 @@ class StrictArgs(BaseModel):
     )
 
 
+class ListArgs(StrictArgs):
+    pass
+
+
+class SearchArgs(StrictArgs):
+    keyword: str = Field(min_length=1, max_length=128, pattern=r"^[^\r\n]*\S[^\r\n]*$")
+
+
 class ReadArgs(StrictArgs):
     path: str = Field(min_length=1, max_length=512)
 
@@ -70,8 +78,16 @@ class MemoryItem(Model):
     expires_at: AwareDatetime | None
 
 
-ToolName = Literal["read_workspace_file", "write_workspace_file", "write_memory"]
+ToolName = Literal[
+    "read_workspace_file",
+    "write_workspace_file",
+    "write_memory",
+    "list_workspace_files",
+    "search_workspace",
+]
 TOOLS = {
+    "list_workspace_files": ListArgs,
+    "search_workspace": SearchArgs,
     "read_workspace_file": ReadArgs,
     "write_workspace_file": WriteArgs,
     "write_memory": MemoryArgs,
@@ -121,7 +137,7 @@ class ToolCall(Model):
     name: ToolName
     tool_version: str = TOOL_VERSION
     risk: Literal["read", "danger_write"]
-    args: WriteArgs | ReadArgs | MemoryArgs
+    args: WriteArgs | ReadArgs | ListArgs | SearchArgs | MemoryArgs
     args_digest: str
     status: Literal[
         "validated",
@@ -183,7 +199,7 @@ class StepSpec(StrictArgs):
 
     @model_validator(mode="after")
     def valid_resource(self):
-        if self.tool == "write_memory":
+        if self.tool in {"write_memory", "list_workspace_files", "search_workspace"}:
             if self.path is not None or self.expected_sha256:
                 raise ValueError("not a file")
         else:
@@ -300,7 +316,7 @@ class Observation(Model):
     event_id: UUID | None = None
     seq: int = Field(default=0, ge=0)
     call_id: UUID | None = None
-    request: WriteArgs | ReadArgs | None = None
+    request: WriteArgs | ReadArgs | ListArgs | SearchArgs | None = None
     name: str
     path: str
     result: str = Field(max_length=16384)
@@ -342,6 +358,9 @@ class Session(Model):
 
 
 class SafeDetails(Model):
+    tool: ToolName | None = None
+    task_revision: int | None = None
+    evidence_count: int | None = None
     step: int = Field(ge=0, le=12)
     retries: int = Field(ge=0, le=4)
     source_event_id: UUID | None = None

@@ -120,10 +120,13 @@ class AgentLoop(Execution):
         await self.record("tool", "validated")
 
     def file(self, op, expected=None):
+        options = {}
+        if self.s.call.name in {"list_workspace_files", "search_workspace"}:
+            options["allowed_paths"] = tasks.discovery_paths(self.s.task_state)
         return self.invoke(
             op,
             lambda _: self.service.workspace.execute(
-                self.s.owner_id, self.s.call, op, expected
+                self.s.owner_id, self.s.call, op, expected, **options
             ),
         )
 

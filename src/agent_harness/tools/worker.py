@@ -3,6 +3,7 @@
 import errno
 import json
 import os
+import re
 import stat
 import sys
 import uuid
@@ -89,7 +90,80 @@ def write(fd, name, request):
             os.unlink(temp, dir_fd=fd)
 
 
+def discover(req):
+    """Walk only permitted subtrees, never following a link or opening a special file."""
+    allowed = req["allowed_paths"]
+    keyword = req.get("keyword")
+    rows = []
+    remaining = 512
+    size = 0
+
+    def add(row):
+        nonlocal size
+        size += len(json.dumps(row, ensure_ascii=False)) + 2
+        if size > 16000 or len(rows) >= 100:
+            raise ValueError
+        rows.append(row)
+
+    def walk(fd, prefix, depth):
+        nonlocal remaining
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                remaining -= 1
+                if remaining < 0:
+                    raise ValueError
+                name = entry.name
+                path = prefix + name
+                if (
+                    len(path) > 512
+                    or not re.fullmatch(r"[\w-][\w. -]{0,119}", name)
+                    or name.endswith((" ", "."))
+                ):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    if depth < 16 and (
+                        allowed is None
+                        or any(p.startswith(path + "/") for p in allowed)
+                    ):
+                        child = os.open(name, DIRECTORY, dir_fd=fd)
+                        try:
+                            walk(child, path + "/", depth + 1)
+                        finally:
+                            os.close(child)
+                    continue
+                if allowed is not None and path not in allowed:
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    continue
+                if keyword is None:
+                    add({"path": path, "size_bytes": info.st_size})
+                elif info.st_size <= 16384:
+                    try:
+                        text = read(fd, name, req)
+                    except UnicodeDecodeError:
+                        continue
+                    if "\x00" in text:
+                        continue
+                    for number, line in enumerate(text.splitlines(), 1):
+                        if keyword in line:
+                            add({"path": path, "line": number, "text": line})
+
+    fd = os.open(req["root"], DIRECTORY)
+    try:
+        walk(fd, "", 1)
+    finally:
+        os.close(fd)
+    rows.sort(key=lambda row: row["path"])
+    return json.dumps(rows, ensure_ascii=False)
+
+
 def execute(req):
+    if req["op"] == "read" and req.get("tool") in {
+        "list_workspace_files",
+        "search_workspace",
+    }:
+        return discover(req)
     with parent(req["root"], req["path"]) as (fd, name):
         match req["op"]:
             case "inspect":
