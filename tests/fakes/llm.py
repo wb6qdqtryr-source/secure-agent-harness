@@ -19,8 +19,13 @@ def write(path="notes.txt", content="hello"):
 
 
 class ScriptedFakeLLM:
-    def __init__(self, *, planner=(), judge=()):
-        self.script = {"planner": deque(planner), "judge": deque(judge)}
+    def __init__(self, *, planner=(), judge=(), summary=(), memory=()):
+        self.script = {
+            "planner": deque(planner),
+            "judge": deque(judge),
+            "summary": deque(summary),
+            "memory": deque(memory),
+        }
         self.requests = []
 
     async def complete(self, request):

@@ -31,6 +31,11 @@ def append(path, data):
 
 def check_state(s):
     # Never resume an incomplete or misbound write, even if the JSON parses.
+    task = s.task_state
+    if task and (
+        task.session_id != s.id or task.run_id != s.run_id or task.goal != s.prompt
+    ):
+        raise ValueError
     a, c = s.approval, s.call
     if s.status != "idle" and (s.run_id is None or s.budget is None):
         raise ValueError
@@ -64,8 +69,42 @@ def check_state(s):
             raise ValueError
 
 
+def check_revision(previous, s, event):
+    if not previous or previous.run_id != s.run_id or not previous.task_state:
+        return
+    old, task = previous.task_state, s.task_state
+    if task == old:
+        return
+    if not task or task.id != old.id or task.revision != old.revision + 1:
+        raise ValueError("stale task")
+    confirmed = (
+        previous.status == "waiting_user"
+        and event.event_type == "task"
+        and event.reason_code == "clarified"
+        and event.actor_id == s.owner_id
+        and event.actor_type == "user"
+    )
+    scope = (
+        "goal",
+        "constraints",
+        "success_criteria",
+        "allowed_paths",
+        "read_only",
+        "remember",
+        "memory_topics",
+    )
+    if not confirmed and any(getattr(task, k) != getattr(old, k) for k in scope):
+        raise ValueError("unconfirmed task change")
+    if task.evidence_refs != old.evidence_refs and (
+        task.evidence_refs != [*old.evidence_refs, event.id]
+        or event.reason_code not in {"succeeded", "write_confirmed"}
+    ):
+        raise ValueError("unverified evidence")
+
+
 def replay(path):
     state, events = {}, []
+    previous = None
     repaired = False
     if path.is_symlink():
         raise ValueError
@@ -81,8 +120,10 @@ def replay(path):
             row = json.loads(line)
             event = AuditEvent.model_validate(row["audit"])
             state.update(row["changes"])
-            s = Session.model_validate(state)
+            s = Session.model_validate_json(json.dumps(state))
             check_state(s)
+            check_revision(previous, s, event)
+            previous = s
             if (
                 row["schema_version"] != 1
                 or s.seq != len(events) + 1
@@ -153,6 +194,9 @@ class Journal:
         user=False,
         dep=None,
         duration=None,
+        event_id=None,
+        source_event_id=None,
+        memory_version=None,
     ):
         async with self.writer:
             if s.id.hex in self.quarantined or self.lock.closed:
@@ -164,6 +208,7 @@ class Journal:
             s.seq += 1
             s.updated_at = now
             audit = AuditEvent(
+                id=event_id or uuid4(),
                 session_id=s.id,
                 owner_id=s.owner_id,
                 run_id=s.run_id,
@@ -182,8 +227,11 @@ class Journal:
                     step=s.budget.steps if s.budget else 0,
                     retries=s.budget.total_retries if s.budget else 0,
                     dependency=dep,
+                    source_event_id=source_event_id,
+                    memory_version=memory_version,
                 ),
             )
+            check_revision(previous, s, audit)
             changes = s.model_dump(mode="json")
             if previous:
                 old = previous.model_dump(mode="json")

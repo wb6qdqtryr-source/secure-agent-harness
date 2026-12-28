@@ -17,7 +17,12 @@ class Conflict(Exception):
 
 
 def start(previous: Session, now, prompt: str) -> Session:
-    if previous.status in {"running", "waiting_approval", "needs_review"}:
+    if previous.status in {
+        "running",
+        "waiting_approval",
+        "waiting_user",
+        "needs_review",
+    }:
         raise Conflict
     return Session(
         id=previous.id,
@@ -107,7 +112,7 @@ def consume(s: Session, now, target: str):
 
 
 def finish(s: Session, status: str, reason: str):
-    if s.status not in {"running", "waiting_approval"}:
+    if s.status not in {"running", "waiting_approval", "waiting_user"}:
         raise Conflict
     if s.approval and s.approval.status in {"pending", "approved"}:
         s.approval.status = "expired" if status == "expired" else "invalidated"

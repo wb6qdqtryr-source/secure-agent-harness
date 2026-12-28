@@ -53,6 +53,8 @@ def read(fd, name, request):
         if len(data) > limit:
             raise ValueError
         if request["op"] == "confirm":
+            if not hasattr(os, "getxattr"):
+                return False
             marker = os.getxattr(file.fileno(), "user.harness_call")
             return (
                 marker == request["key"].encode()
@@ -70,7 +72,7 @@ def write(fd, name, request):
         with os.fdopen(raw, "wb") as file:
             file.write(request["content"].encode())
             file.flush()
-            with suppress(OSError):
+            with suppress(OSError, AttributeError):
                 os.setxattr(raw, "user.harness_call", request["key"].encode())
             os.fsync(raw)
         if version(fd, name) != request["expected"]:

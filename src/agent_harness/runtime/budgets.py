@@ -7,7 +7,15 @@ from agent_harness.domain.models import RETRIES
 from agent_harness.ports.llm import ModelError
 from agent_harness.tools.workspace import FileError
 
-LIMITS = {"planner": 20, "judge": 5, "read": 10, "write": 10, "inspect": 10}
+LIMITS = {
+    "planner": 20,
+    "summary": 20,
+    "memory": 5,
+    "judge": 5,
+    "read": 10,
+    "write": 10,
+    "inspect": 10,
+}
 
 
 class Clock:

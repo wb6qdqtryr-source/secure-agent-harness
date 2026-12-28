@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from agent_harness.adapters.storage.journal import Unavailable
+from agent_harness.domain.models import MemoryArgs, TaskSpec
 from agent_harness.domain.transitions import Conflict
 from agent_harness.runtime.service import Busy, Harness
 
@@ -16,6 +17,14 @@ from agent_harness.runtime.service import Busy, Harness
 class Start(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     prompt: str = Field(min_length=1, max_length=8192)
+    task: TaskSpec | None = None
+
+
+class Clarification(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    revision: int = Field(ge=1)
+    prompt: str | None = Field(None, min_length=1, max_length=8192)
+    task: TaskSpec | None = None
 
 
 class Decision(BaseModel):
@@ -26,7 +35,7 @@ class Decision(BaseModel):
 
 def view(s):
     result = s.model_dump(
-        mode="json", exclude={"prompt", "history", "call", "approval"}
+        mode="json", exclude={"prompt", "history", "call", "approval", "summaries"}
     )
     if s.pending_approval_id:
         result["approval"] = {
@@ -68,7 +77,7 @@ def build_app(harness: Harness, keys: dict[UUID, str], *, close_client=None):
 
     @app.middleware("http")
     async def limits(request: Request, call_next):
-        if request.method == "POST":
+        if request.method in {"PATCH", "POST"}:
             size = request.headers.get("content-length")
             if (
                 not size
@@ -121,7 +130,7 @@ def build_app(harness: Harness, keys: dict[UUID, str], *, close_client=None):
 
     @app.post("/sessions/{sid}/runs", status_code=202)
     async def start(sid: UUID, body: Start, owner: Owner):
-        return view(await harness.start(owner, sid, body.prompt))
+        return view(await harness.start(owner, sid, body.prompt, task=body.task))
 
     @app.get("/sessions/{sid}")
     async def status(sid: UUID, owner: Owner):
@@ -142,4 +151,30 @@ def build_app(harness: Harness, keys: dict[UUID, str], *, close_client=None):
             raise HTTPException(422, "invalid cursor")
         return harness.journal.events[sid][after : after + 500]
 
+    @app.patch("/sessions/{sid}", status_code=202)
+    async def clarify(sid: UUID, rid: UUID, body: Clarification, owner: Owner):
+        return view(
+            await harness.clarify(
+                owner, sid, rid, body.revision, prompt=body.prompt, task=body.task
+            )
+        )
+
+    # Keep a distinct management schema for the cross-session memory API.
+    memory = FastAPI(title="Memory management")
+    for error in (KeyError, Conflict, Unavailable, Busy, RequestValidationError):
+        memory.add_exception_handler(error, safe_error)
+
+    @memory.get("/items")
+    async def memories(owner: Owner):
+        return await harness.memories.list(owner)
+
+    @memory.post("/items")
+    async def confirm(sid: UUID, body: MemoryArgs, owner: Owner):
+        return {"decision": await harness.memories.confirm(owner, sid, body)}
+
+    @memory.delete("/items/{mid}")
+    async def forget(mid: UUID, owner: Owner):
+        return {"decision": await harness.memories.delete(owner, mid)}
+
+    app.mount("/memory", memory)
     return app
