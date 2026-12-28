@@ -36,7 +36,7 @@ def parse(choice, purpose):
         )
     if choice["finish_reason"] != "stop":
         raise ValueError
-    if purpose == "judge":
+    if purpose in {"judge", "memory"}:
         return Verdict.model_validate(
             json.loads(message["content"], object_pairs_hook=_object)
         )
@@ -47,7 +47,16 @@ class ChatClient:
     """OpenAI and DeepSeek Chat Completions. No transport retries or redirects."""
 
     def __init__(
-        self, provider, base_url, api_key, model, judge_model=None, *, transport=None
+        self,
+        provider,
+        base_url,
+        api_key,
+        model,
+        judge_model=None,
+        *,
+        transport=None,
+        summary_model=None,
+        memory_model=None,
     ):
         if (
             base_url not in ENDPOINTS.get(provider, ())
@@ -59,7 +68,12 @@ class ChatClient:
         ):
             raise ValueError("invalid provider configuration")
         self.url = base_url + "/chat/completions"
-        self.models = {"planner": model, "judge": judge_model or model}
+        self.models = {
+            "planner": model,
+            "judge": judge_model or model,
+            "summary": summary_model or model,
+            "memory": memory_model or judge_model or model,
+        }
         self.http = httpx.AsyncClient(
             headers={"Authorization": "Bearer " + api_key},
             trust_env=False,
@@ -74,7 +88,7 @@ class ChatClient:
             "max_tokens": request.max_tokens,
             "stream": False,
         }
-        if request.purpose == "judge":
+        if request.purpose in {"judge", "memory", "summary"}:
             body["response_format"] = {"type": "json_object"}
         elif request.tools:
             body["tools"] = list(request.tools)

@@ -130,7 +130,11 @@ async def test_never_replay_write(crash, tmp_path, harness, owner, clock, run):
             target.write_text("hello")
     else:
         cut_after(path, crash)
-    marker_present = target.exists() and "user.harness_call" in os.listxattr(target)
+    marker_present = (
+        target.exists()
+        and hasattr(os, "listxattr")
+        and "user.harness_call" in os.listxattr(target)
+    )
     known = crash in {"succeeded", "answered"} or (
         crash == "after_write" and marker_present
     )

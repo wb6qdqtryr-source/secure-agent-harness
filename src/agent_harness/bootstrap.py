@@ -24,6 +24,8 @@ def create_app():
             secret,
             os.environ["LLM_MODEL"],
             os.getenv("JUDGE_MODEL"),
+            summary_model=os.getenv("SUMMARY_MODEL"),
+            memory_model=os.getenv("MEMORY_MODEL"),
         )
     except (AttributeError, KeyError, TypeError, ValueError):
         raise RuntimeError("invalid harness configuration") from None

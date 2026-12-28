@@ -24,7 +24,7 @@ class Answer(Strict):
 
 @dataclass(frozen=True)
 class Request:
-    purpose: Literal["planner", "judge"]
+    purpose: Literal["planner", "judge", "summary", "memory"]
     messages: list[dict[str, str]]
     timeout: float
     tools: tuple[dict, ...] = ()

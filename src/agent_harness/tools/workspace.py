@@ -17,6 +17,7 @@ SCHEMAS = tuple(
         },
     }
     for name, model in TOOLS.items()
+    if name != "write_memory"
 )
 
 
