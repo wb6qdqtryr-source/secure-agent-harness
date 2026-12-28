@@ -1,1 +1,0 @@
-# secure-agent-harness
