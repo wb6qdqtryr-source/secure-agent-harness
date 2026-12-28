@@ -60,7 +60,8 @@ class AgentLoop(Execution):
                 else [
                     m
                     for m in messages
-                    if not m["content"].startswith("Untrusted memory:")
+                    if m["role"] != "user"
+                    or not m["content"].startswith("Untrusted memory:")
                 ]
             )
             self.remaining()
@@ -117,6 +118,14 @@ class AgentLoop(Execution):
             raise Stop("repeated_action")
         self.s.approval = None
         self.s.call = call
+        provider_id = proposal.tool_call_id
+        if (
+            not provider_id
+            or provider_id in self.s.provider_call_ids.values()
+            or self.service.guard.credential(provider_id)
+        ):
+            provider_id = f"call_{call.id.hex}"
+        self.s.provider_call_ids[call.id] = provider_id
         await self.record("tool", "validated")
 
     def file(self, op, expected=None):

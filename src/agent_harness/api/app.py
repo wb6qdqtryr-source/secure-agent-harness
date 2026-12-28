@@ -36,7 +36,15 @@ class Decision(BaseModel):
 
 def view(s):
     result = s.model_dump(
-        mode="json", exclude={"prompt", "history", "call", "approval", "summaries"}
+        mode="json",
+        exclude={
+            "prompt",
+            "history",
+            "provider_call_ids",
+            "call",
+            "approval",
+            "summaries",
+        },
     )
     if s.pending_approval_id:
         result["approval"] = {

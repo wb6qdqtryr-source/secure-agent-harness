@@ -72,7 +72,10 @@ async def test_exact_threshold(pending, percent, harness):
     assert state["pending_approval_id"] == str(s.approval.id)
     assert state["task_state"] == s.task_state.model_dump(mode="json")
     assert len(state["task_state"]["key_files"]) == 5
-    assert result[-2:] == messages(s, old[-2:], [], [])[-2:]
+    assert result[-4:] == messages(s, old[-2:], [], [])[-4:]
+    assert [m["role"] for m in result[-4:]] == ["assistant", "tool"] * 2
+    for assistant, tool in (result[-4:-2], result[-2:]):
+        assert assistant["tool_calls"][0]["id"] == tool["tool_call_id"]
     if percent > 80:
         assert size(result[1:]) * 5 <= 3 * budget
         (ref,) = s.archives

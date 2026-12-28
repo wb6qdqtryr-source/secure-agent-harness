@@ -348,6 +348,9 @@ class Session(Model):
     task_state: TaskState | None = None
     archives: list[ArchiveRef] = Field(default_factory=list, max_length=12)
     summaries: list[Summary] = Field(default_factory=list, max_length=12)
+    # Provider correlation only. Keep IDs separate from internal approval IDs and
+    # the immutable Observation archive format.
+    provider_call_ids: dict[UUID, str] = Field(default_factory=dict, max_length=12)
     history: list[Observation] = Field(default_factory=list, max_length=12)
     answer: str | None = Field(default=None, max_length=16384)
     reason: str | None = None

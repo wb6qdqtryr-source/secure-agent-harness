@@ -31,6 +31,7 @@ def parse(choice, purpose):
             raise ValueError
         fn = calls[0]["function"]
         return Proposal(
+            tool_call_id=calls[0].get("id"),
             name=fn["name"],
             arguments=json.loads(fn["arguments"], object_pairs_hook=_object),
         )
