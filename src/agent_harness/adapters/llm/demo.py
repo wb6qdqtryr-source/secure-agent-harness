@@ -36,12 +36,19 @@ class DemoClient:
             raise ValueError("unexpected demo purpose")
         task = json.loads(request.messages[1]["content"])["task_state"]
         goal = task["goal"]
+        observations = []
+        for previous, message in zip(request.messages, request.messages[1:]):
+            if message["role"] == "tool":
+                fn = previous["tool_calls"][0]["function"]
+                args = json.loads(fn["arguments"])
+                observations.append(
+                    {
+                        "name": fn["name"],
+                        "path": args.get("path"),
+                        "result": message["content"],
+                    }
+                )
         if goal == PRESETS["summary"]:
-            observations = [
-                json.loads(m["content"].removeprefix("Untrusted observation: "))
-                for m in request.messages
-                if m["content"].startswith("Untrusted observation: ")
-            ]
             if not observations:
                 return Proposal(name="list_workspace_files", arguments={})
             if observations[-1]["name"] == "write_workspace_file":
@@ -66,10 +73,8 @@ class DemoClient:
                     ),
                 },
             )
-        if task["evidence_refs"]:
-            observation = json.loads(
-                request.messages[-1]["content"].removeprefix("Untrusted observation: ")
-            )
+        if observations:
+            observation = observations[-1]
             if observation["name"] == "write_workspace_file":
                 return Answer(text=f"已按审批内容写入 {observation['path']}。")
             return Answer(text=observation["result"])

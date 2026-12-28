@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -14,6 +14,7 @@ class Verdict(Strict):
 
 
 class Proposal(Strict):
+    tool_call_id: str | None = Field(None, pattern=r"^[a-zA-Z0-9_-]{1,128}$")
     name: str = Field(max_length=100)
     arguments: dict
 
@@ -25,7 +26,7 @@ class Answer(Strict):
 @dataclass(frozen=True)
 class Request:
     purpose: Literal["planner", "judge", "summary", "memory"]
-    messages: list[dict[str, str]]
+    messages: list[dict[str, Any]]
     timeout: float
     tools: tuple[dict, ...] = ()
     max_tokens: int = 4096
