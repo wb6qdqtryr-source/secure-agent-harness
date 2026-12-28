@@ -23,6 +23,12 @@ docker compose up --build
 
 `GET /healthz` 检查进程存活，`GET /readyz` 检查恢复任务、独占锁、会话目录写入和 SQLite 可用性。就绪检查不调用付费接口。容器由 UID 10001 的 `appuser` 运行，单 worker，根文件系统只读，`/tmp` 为受限临时盘，`/data` 使用命名卷。重建前后使用相同的 Compose 项目名，`docker compose down` 默认保留数据，避免使用会删除卷的 `-v`。
 
+### 在 Render 体验 Mock Demo
+
+使用 Docker Web Service，设置 `LLM_PROVIDER=mock`，从 Render 分配的 `https://<服务名>.onrender.com/` 打开。服务读取 Render 自动提供的 `RENDER_EXTERNAL_HOSTNAME`，仅匹配本站主机名，写操作校验完整的 HTTPS 来源。无需配置转发头。自定义域名、其他 Render 服务和公网真实模型访问均不受支持。
+
+公开部署后，任何访客都能创建独立的演示会话并消耗服务资源。仅使用样例数据，不要提交敏感内容。未挂载持久卷时，重启或重新部署可能清空会话。不需要公网演示时请保留本机部署。
+
 ## 架构与安全边界
 
 ```mermaid

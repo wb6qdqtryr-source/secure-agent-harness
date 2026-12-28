@@ -36,6 +36,11 @@ async function api(path, body) {
     method: "POST", headers: {"Content-Type": "application/json", "X-Harness-Request": "1"},
     body: JSON.stringify(body)
   });
+  if (response.status === 403 && path === "/config") {
+    byId("mode").textContent = "地址未授权";
+    byId("hint").textContent = "连接到受信任的地址后即可运行场景。";
+    throw new Error("请从本机回环地址打开，或使用 Render 为 Mock Demo 分配的 HTTPS 地址。真实模型仅限本机访问。");
+  }
   if (!response.ok) throw new Error(({401:"会话或配对码无效，请重新连接。",403:"请求来源不受信任。",409:"状态已更新，请刷新页面。",429:"服务繁忙，请稍后再试。"})[response.status] || "请求失败，请检查服务。");
   return response.json();
 }

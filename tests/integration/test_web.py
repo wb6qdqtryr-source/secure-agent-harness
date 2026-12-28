@@ -10,6 +10,8 @@ from agent_harness.adapters.llm.demo import PRESETS, SAMPLE
 from agent_harness.api.web import issue_code
 from agent_harness.bootstrap import create_app
 
+RENDER_HOST = "sample-demo.onrender.com"
+RENDER_URL = f"https://{RENDER_HOST}"
 ROOT = "http://127.0.0.1:8000"
 HEADERS = {"Origin": ROOT, "X-Harness-Request": "1"}
 
@@ -21,17 +23,31 @@ def browser(app):
 
 
 @pytest.fixture
-async def demo(monkeypatch, tmp_path):
+async def demo(monkeypatch, tmp_path, request):
+    hosted = getattr(request, "param", False)
+    if hosted:
+        monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", RENDER_HOST)
+    else:
+        monkeypatch.delenv("RENDER_EXTERNAL_HOSTNAME", raising=False)
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     monkeypatch.setenv("HARNESS_DATA_DIR", str(tmp_path))
     app = create_app()
-    async with browser(app) as client:
+
+    async def proxy(scope, receive, send):
+        # Browser uses HTTPS, Render forwards plain HTTP preserving Host.
+        await app({**scope, "scheme": "http"}, receive, send)
+
+    async with browser(proxy if hosted else app) as client:
+        if hosted:
+            client.base_url = RENDER_URL
+            client.headers["Origin"] = RENDER_URL
         assert (await client.get("/readyz")).status_code == 503
         async with app.router.lifespan_context(app):
             response = await client.get("/web/config")
             assert response.json()["mode"] == "Mock Demo"
             assert "httponly" in response.headers["set-cookie"].lower()
             assert "samesite=strict" in response.headers["set-cookie"].lower()
+            assert ("secure" in response.headers["set-cookie"].lower()) == hosted
             yield client, app
         assert (await client.get("/readyz")).status_code == 503
 
@@ -64,6 +80,7 @@ async def start(client, prompt):
         ("memory", None, "memory_rejected"),
     ],
 )
+@pytest.mark.parametrize("demo", [False, True], ids=["local", "render"], indirect=True)
 async def test_presets(demo, tmp_path, scenario, decision, reason):
     client, _ = demo
     prompt = PRESETS[scenario]
@@ -99,6 +116,30 @@ async def test_presets(demo, tmp_path, scenario, decision, reason):
     assert [p.read_text() for p in tmp_path.rglob("summary.txt")] == (
         [SAMPLE] if decision else []
     )
+
+
+@pytest.mark.parametrize("demo", [True], indirect=True)
+async def test_render_origin(demo):
+    client, _ = demo
+    for host in ["other.onrender.com", RENDER_HOST + ".example", RENDER_HOST + ":8000"]:
+        headers = {"Host": host, "X-Forwarded-Host": RENDER_HOST}
+        assert (await client.get("/web/config", headers=headers)).status_code == 403
+    for headers in [
+        {"Origin": "http://" + RENDER_HOST, "X-Forwarded-Proto": "http"},
+        {"Origin": "https://other.onrender.com"},
+        {"Origin": "null"},
+        {"Sec-Fetch-Site": "cross-site"},
+        {"X-Harness-Request": ""},
+    ]:
+        response = await client.post(
+            "/web/runs", headers=headers, json={"prompt": "hi"}
+        )
+        assert response.status_code == 403
+
+
+async def test_local_mock_rejects_unconfigured_host(demo):
+    client, _ = demo
+    assert (await client.get(RENDER_URL + "/web/config")).status_code == 403
 
 
 async def test_browser_isolation_and_csrf(demo, tmp_path):
@@ -147,6 +188,7 @@ async def test_real_mode_pairing(provider, monkeypatch, tmp_path, caplog):
     api_key = secrets.token_hex(32)
     config = {
         "LLM_PROVIDER": provider,
+        "RENDER_EXTERNAL_HOSTNAME": RENDER_HOST,
         "LLM_API_KEY": model_key,
         "LLM_MODEL": "test",
         "LLM_BASE_URL": f"https://api.{provider}.com/v1",
@@ -158,6 +200,7 @@ async def test_real_mode_pairing(provider, monkeypatch, tmp_path, caplog):
     app = create_app()
     async with app.router.lifespan_context(app), browser(app) as client:
         assert (await client.get("/readyz")).status_code == 200
+        assert (await client.get(RENDER_URL + "/web/config")).status_code == 403
         info = (await client.get("/web/config")).json()
         assert info["mode"] == "Real LLM" and not info["authenticated"]
         assert (
