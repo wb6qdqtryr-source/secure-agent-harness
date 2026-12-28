@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from agent_harness.adapters.storage.journal import Unavailable
+from agent_harness.api.web import mount_web
 from agent_harness.domain.models import MemoryArgs, TaskSpec
 from agent_harness.domain.transitions import Conflict
 from agent_harness.runtime.service import Busy, Harness
@@ -46,9 +47,11 @@ def view(s):
     return result
 
 
-def build_app(harness: Harness, keys: dict[UUID, str], *, close_client=None):
+def build_app(
+    harness: Harness, keys: dict[UUID, str], *, close_client=None, mock=False
+):
     if (
-        not keys
+        (not keys and not mock)
         or any(
             not isinstance(k, str)
             or not k.isascii()
@@ -90,6 +93,15 @@ def build_app(harness: Harness, keys: dict[UUID, str], *, close_client=None):
                 return JSONResponse({"detail": "body size rejected"}, 413)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if request.url.path == "/" or request.url.path.startswith(
+            ("/static/", "/web/")
+        ):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'"
+            )
+
         return response
 
     def identity(
@@ -177,4 +189,5 @@ def build_app(harness: Harness, keys: dict[UUID, str], *, close_client=None):
         return {"decision": await harness.memories.delete(owner, mid)}
 
     app.mount("/memory", memory)
+    mount_web(app, harness, mock, view, Decision)
     return app

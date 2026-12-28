@@ -25,6 +25,8 @@ class Busy(Exception):
 
 
 class Harness:
+    loop_class = AgentLoop
+
     def __init__(
         self,
         root: Path,
@@ -171,7 +173,7 @@ class Harness:
                 if s.status != "running":
                     return
                 try:
-                    await AgentLoop(self, s, stop).run(recovered)
+                    await self.loop_class(self, s, stop).run(recovered)
                 except Unavailable:
                     raise
                 except Exception:  # noqa: BLE001 - fail closed at the task boundary
