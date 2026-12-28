@@ -1,0 +1,12 @@
+**
+!requirements-runtime.txt
+!src/
+!src/agent_harness/
+!src/agent_harness/**/*.py
+!src/agent_harness/api/static/
+!src/agent_harness/api/static/*.html
+!src/agent_harness/api/static/*.css
+!src/agent_harness/api/static/*.js
+src/agent_harness/benchmark/
+**/.env*
+**/__pycache__/

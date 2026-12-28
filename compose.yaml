@@ -1,0 +1,30 @@
+services:
+  harness:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      JUDGE_MODEL: ${JUDGE_MODEL:-}
+      MEMORY_MODEL: ${MEMORY_MODEL:-}
+      SUMMARY_MODEL: ${SUMMARY_MODEL:-}
+      HARNESS_API_KEYS: ${HARNESS_API_KEYS:-}
+      HARNESS_DATA_DIR: /data
+    volumes:
+      - harness-data:/data
+    user: appuser
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    cpus: 1.0
+    mem_limit: 512m
+    pids_limit: 96
+    stop_grace_period: 30s
+volumes:
+  harness-data:

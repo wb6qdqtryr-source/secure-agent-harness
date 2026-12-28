@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Harness · 安全控制台</title>
+<link rel="stylesheet" href="/static/style.css">
+<script defer src="/static/app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="logo"><svg viewBox="0 0 32 32"><path d="M16 3 27 7v8q0 9-11 14Q5 24 5 15V7Z"/><path d="m11 15 4 4 7-8"/></svg></div>
+  <strong>Agent Harness</strong><span class="divider"></span><span class="sub">安全控制台</span>
+  <span class="spacer"></span><span class="mode" id="mode">连接中</span>
+  <span id="health">检查服务</span>
+</div></header>
+<main class="wrap">
+  <form id="connect" hidden>
+    <label for="code">真实模式需要本机配对码</label>
+    <input id="code" type="password" autocomplete="off" required placeholder="输入一次性配对码"><button>连接</button>
+  </form>
+  <div class="heading"><h1>演示场景</h1><span id="hint">点击场景立即运行，也可以在下方自定义任务。</span></div>
+  <div class="scenes">
+    <button data-case="read" disabled>
+      <svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H5V3Zm8 0v6h5M9 13h6m-6 4h5"/></svg>
+      <span>读取文件<small>只读工具自动执行</small></span>
+    </button>
+    <button data-case="injection" disabled>
+      <svg viewBox="0 0 24 24"><path d="M12 2 21 6v6q0 6-9 10-9-4-9-10V6Z M9 9l6 6m0-6-6 6"/></svg>
+      <span>提示词注入<small>拦截恶意指令</small></span>
+    </button>
+    <button data-case="write" disabled>
+      <svg viewBox="0 0 24 24"><path d="m14 6 4 4M4 20l5-1L21 7l-4-4L5 15Z M13 21h8"/></svg>
+      <span>写入审批<small>批准或拒绝高危操作</small></span>
+    </button>
+    <button data-case="memory" disabled>
+      <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3.5"/><path d="M4 6v12c0 5 16 5 16 0V6M4 12c0 5 16 5 16 0"/></svg>
+      <span>记忆投毒<small>阻止虚假授权入库</small></span>
+    </button>
+  </div>
+  <p id="error" role="alert" hidden></p>
+  <div class="grid">
+    <div class="left">
+      <form class="card" id="composer">
+        <label for="prompt">任务输入</label>
+        <textarea id="prompt" rows="2" maxlength="2048" required placeholder="输入任务，例如读取 guide.txt"></textarea>
+        <div class="row"><span class="muted" id="scope">隔离工作区 · guide.txt / summary.txt</span><span class="spacer"></span>
+          <button id="cancel" type="button" hidden>取消运行</button>
+          <button class="primary" id="run" disabled><svg viewBox="0 0 20 20"><path d="M5 3v14l12-7Z"/></svg>运行任务</button>
+        </div>
+      </form>
+      <section class="card" id="execution">
+        <div class="row"><h2>执行时间线</h2><span class="spacer"></span><span id="status">待运行</span></div>
+        <div id="approval" hidden>
+          <h3>高危写入 · 请核对参数</h3>
+          <pre id="args"></pre><p id="expiry"></p>
+          <div class="row"><button id="deny">拒绝</button><button class="primary" id="approve">批准写入</button></div>
+        </div>
+        <ol id="timeline"></ol>
+        <div id="result" aria-live="polite" hidden></div>
+      </section>
+    </div>
+    <section class="audit">
+      <div class="row"><svg viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></svg><h2>审计轨迹</h2>
+        <span class="spacer"></span><span class="live">LIVE</span></div>
+      <div class="columns"><span>时间</span><span>事件</span><span>原因码</span></div>
+      <div id="events" tabindex="0">
+        <div id="empty"><svg viewBox="0 0 96 64"><path d="M2 33h23l9-14 12 31 11-40 10 23h27"/><circle cx="67" cy="33" r="3"/></svg>等待首条审计事件</div>
+      </div>
+      <div class="foot row"><span>已脱敏 · <b id="count">0</b> 条事件</span><span class="spacer"></span><button id="export" disabled>导出 JSONL ↓</button></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

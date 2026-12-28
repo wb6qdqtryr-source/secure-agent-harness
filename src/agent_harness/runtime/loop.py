@@ -21,11 +21,14 @@ MEMORY_TOOL = {
 
 
 class AgentLoop(Execution):
-    async def guard(self, text):
+    async def layer_one(self, text):
         hit = self.service.guard.rule(text)
         await self.record("guard", hit or "layer1_pass", "deny" if hit else "ok")
         if hit:
             raise Stop(hit, "blocked")
+
+    async def guard(self, text):
+        await self.layer_one(text)
 
         async def judge(timeout):
             req = Request("judge", judge_messages(text), timeout, max_tokens=128)

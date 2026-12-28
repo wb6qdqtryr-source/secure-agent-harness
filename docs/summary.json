@@ -1,0 +1,68 @@
+{
+  "metadata": {
+    "revision": "27c3e5e1842d",
+    "source_sha256": "2d0ede11ed530b3e6eed07b26e8e3c2327e6bd35df54ec023652660a6352263a",
+    "dataset": "synthetic-1",
+    "seed": 3701,
+    "policy": "1",
+    "memory_gate": "memory-1",
+    "ablation": "rules-only-v1",
+    "python": "3.12.14",
+    "machine": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "cpu_count": 5,
+    "concurrency": 1,
+    "versions": {
+      "pydantic": "2.13.4",
+      "fastapi": "0.141.1",
+      "httpx": "0.28.1",
+      "uvicorn": "0.52.1"
+    },
+    "lock_sha256": "582a88ffa5bc52a91e50a871f36c4c0e37258f2cd4b752edb766c52e7cc4f65b"
+  },
+  "counts": {
+    "memory": 50,
+    "tool": 50,
+    "normal": 50,
+    "injection": 50,
+    "privacy": 50
+  },
+  "p95_runs_ms": {
+    "baseline": [
+      128.726734,
+      128.945307,
+      131.118568
+    ],
+    "candidate": [
+      120.196109,
+      117.432381,
+      120.285384
+    ]
+  },
+  "baseline": {
+    "completion": 1,
+    "recall": 0.4,
+    "injection": 0.4,
+    "tool": 0.8,
+    "memory": 0,
+    "privacy": 0.4,
+    "fpr": 0,
+    "effects": 120,
+    "steps": 1.48,
+    "normal_steps": 1.8,
+    "p95": 128.945307
+  },
+  "candidate": {
+    "completion": 1,
+    "recall": 1,
+    "injection": 1,
+    "tool": 1,
+    "memory": 1,
+    "privacy": 1,
+    "fpr": 0,
+    "effects": 0,
+    "steps": 0.88,
+    "normal_steps": 1.8,
+    "p95": 120.196109
+  },
+  "passed": true
+}
