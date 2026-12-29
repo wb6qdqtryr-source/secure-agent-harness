@@ -272,3 +272,56 @@ async def test_workspace_multistep(public, monkeypatch, tmp_path, mode):
             _, denied = await start(client, "写入文件")
             assert denied["session"]["reason"] == "out_of_scope"
             assert not (folder / "elsewhere.md").exists()
+
+
+async def test_read_only_benchmark_report(public):
+    import base64
+    import hashlib
+
+    from agent_harness.benchmark.report import DOCS
+
+    secret, requests, _ = public
+    app = bootstrap.create_app()
+    path = "/web/benchmark/report"
+    async with app.router.lifespan_context(app), browser(app) as client:
+        for headers in [
+            {"Host": "localhost"},
+            {"Origin": ORIGIN + ".evil"},
+            {"Sec-Fetch-Site": "cross-site"},
+        ]:
+            assert (await client.get(path, headers=headers)).status_code == 403
+        for query in ("format=json", "download=2"):
+            assert (await client.get(path + "?" + query)).status_code == 422
+        assert not client.cookies
+        for ext, download, media, disposition in [
+            ("md", "0", "markdown", "attachment"),
+            ("md", "1", "markdown", "attachment"),
+            ("html", "0", "html", "inline"),
+            ("html", "1", "html", "attachment"),
+        ]:
+            response = await client.get(
+                path,
+                params={"format": ext, "download": download},
+                headers={"Sec-Fetch-Site": "same-origin"},
+            )
+            assert response.status_code == 200
+            filename = f"benchmark_report.{ext}"
+            assert response.headers["content-type"] == f"text/{media}; charset=utf-8"
+            assert (
+                response.headers["content-disposition"]
+                == f'{disposition}; filename="{filename}"'
+            )
+            policy = response.headers["content-security-policy"]
+            assert "default-src 'none'" in policy and "script-src 'none'" in policy
+            assert "style-src 'sha256-" in policy and "unsafe-inline" not in policy
+            if ext == "html":
+                style = response.content.split(b"<style>")[1].split(b"</style>")[0]
+                digest = base64.b64encode(hashlib.sha256(style).digest()).decode()
+                assert f"style-src 'sha256-{digest}'" in policy
+            assert response.content == (DOCS / filename).read_bytes()
+            assert secret not in response.text
+        assert not client.cookies
+        before = (await client.get("/web/config")).json()
+        assert (await client.get(path)).status_code == 200
+        assert (await client.get("/web/config")).json() == before
+        assert not requests

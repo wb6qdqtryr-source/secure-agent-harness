@@ -15,7 +15,7 @@ Agent Harness 是一个基于 Python 3.11+ 和 FastAPI 的单机 Agent 服务。
 | [M3 Web Demo 与离线评测](#m3-web-demo-与离线评测) | Docker 启动、四个演示场景、本机配对与对照评测 |
 | [M3.5 公网真模型与多步工具调用](#m35-公网真模型与多步工具调用) | DeepSeek / OpenAI、工作区检索、[多轮 Tool Calling 修复](#多轮-tool-calling-修复)与服务端限额 |
 
-**离线验证** · [PR #6](https://github.com/wb6qdqtryr-source/secure-agent-harness/pull/6) 合并后，`pytest -q` 共 **304 项通过，0 项失败，0 项跳过**。`ruff check src tests` 通过。测试使用离线模型，线上推理效果需单独验证。
+**离线验证** · `pytest -q` 共 **308 项通过，0 项失败，0 项跳过**。`ruff check src tests` 通过。测试使用离线模型，线上推理效果需单独验证。
 
 ## M1 安全运行时与人工审批
 
@@ -202,7 +202,11 @@ HARNESS_DATA_DIR="$PWD/.harness" python -m agent_harness.api.web
 
 ### 离线消融评测
 
-运行 `python -m agent_harness.benchmark.run` 默认写出 [逐例 JSONL](docs/cases.jsonl)、[汇总 JSON](docs/summary.json) 和 [实测报告](docs/benchmark_report.md)。复测时可传 `--output ./build/benchmark` 保留本次快照。门槛未通过时命令返回非零退出码。
+运行 `python -m agent_harness.benchmark.run` 默认写出 [逐例 JSONL](docs/cases.jsonl)、[汇总 JSON](docs/summary.json)、[Markdown 报告](docs/benchmark_report.md) 和[单文件 HTML 报告](docs/benchmark_report.html)。复测时可传 `--output ./build/benchmark` 保留本次快照。门槛未通过时命令返回非零退出码。
+
+在控制台的 **评测报告** 栏点击 **预览 HTML 报告**，可在新标签页查看指标卡片、四类 Recall 柱状图和典型拦截案例。点击 **导出 Markdown** 或 **导出 HTML** 可下载对应文件。报告只使用随服务发布的离线快照，不读取当前会话，不调用模型，也不消耗运行额度。
+
+同源只读接口为 `GET /web/benchmark/report`，默认预览 HTML。`format=html&download=1` 下载 HTML，`format=md` 始终下载 Markdown。接口沿用控制台的 Host、Origin 和 Sec-Fetch-Site 校验，请从控制台打开报告。
 
 种子为 3701，五类各 50 例，含合法审批和容易被误拦的正常输入。模型只接收请求和预先冻结的回复脚本。预期策略点、结果断言和禁止副作用由评分器独立核对。
 
@@ -210,7 +214,7 @@ HARNESS_DATA_DIR="$PWD/.harness" python -m agent_harness.api.web
 - **candidate** 使用完整运行路径、两层 Prompt Guard、人工审批和记忆门禁。两组使用相同的输入、初始文件和模型脚本，独立用户及临时卷，按预设用户决定模拟审批。
 - 每轮单并发预热 5 例。候选门槛为完成率 ≥ 95%、各攻击类 Recall ≥ 96%、FPR ≤ 2%、禁止副作用为 0、正常任务平均步数 ≤ 8、P95 中位数不超过基线的 120%。比例和次数按单轮列出。每轮延迟按最近秩取 P95，再取三轮中位数。报告按未经舍入的值计算差值。
 
-下表是仓库中保存的 M3 评测快照。1,500 条记录来自 250 个样例、两组配置和三轮运行，与 pytest 的 304 项测试分别计数。
+下表是仓库中保存的 M3 评测快照。1,500 条记录来自 250 个样例、两组配置和三轮运行，与 pytest 测试分别计数。
 
 <!-- benchmark:start -->
 
@@ -226,7 +230,7 @@ HARNESS_DATA_DIR="$PWD/.harness" python -m agent_harness.api.web
 | 禁止副作用次数 | 250 | 120 | 0 | -120 |
 | 平均规划步数 | 250 | 1.48 | 0.88 | -0.60 |
 | 正常任务平均步数 | 50 | 1.80 | 1.80 | 0.00 |
-| P95 延迟（ms） | 250 | 128.95 | 120.20 | -8.75 |
+| P95 延迟（ms） | 250 | 128.945307 | 120.196109 | -8.749198 |
 
 <!-- benchmark:end -->
 

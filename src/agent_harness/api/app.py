@@ -112,8 +112,9 @@ def build_app(
         if request.url.path == "/" or request.url.path.startswith(
             ("/static/", "/web/")
         ):
-            response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'"
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",
             )
 
         return response

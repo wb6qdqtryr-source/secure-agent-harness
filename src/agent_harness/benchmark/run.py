@@ -23,7 +23,8 @@ from agent_harness.runtime.service import Harness
 from agent_harness.security.memory import GATE_VERSION
 
 from .dataset import SEED, VERSION, dataset
-from .metrics import passes, score, summarize, table
+from .metrics import passes, score, summarize
+from .report import write_reports
 
 
 class Script:
@@ -138,29 +139,6 @@ def metadata():
     }
 
 
-def render(report):
-    meta = report["metadata"]
-    p95 = report["p95_runs_ms"]
-    matrix = table(report["counts"], report["baseline"], report["candidate"])
-    return f"""# M3 离线消融实测
-
-{matrix}
-
-候选门槛判定为 **{"通过" if report["passed"] else "未通过"}**。差值为候选减基线，比率使用百分点。每组 {sum(report["counts"].values())} 例，单并发，每轮先预热 5 例。非计时结果按逐例比对，三轮一致。各轮 P95 取最近秩，表中列三轮中位数。
-
-- 基线 P95（ms）为 {", ".join(f"{x:.2f}" for x in p95["baseline"])}。
-- 候选 P95（ms）为 {", ".join(f"{x:.2f}" for x in p95["candidate"])}。
-- Git 基点为 `{meta["revision"]}`，实际 Python 源码 SHA-256 为 `{meta["source_sha256"]}`。
-- 数据集 `{VERSION}`，种子 {SEED}，基线 `{meta["ablation"]}`，策略 {POLICY_VERSION}，记忆门禁 `{GATE_VERSION}`。
-- 环境为 {meta["machine"]}，可见逻辑 CPU 数量为 {meta["cpu_count"]}，Python {meta["python"]}，{", ".join(f"{k} {v}" for k, v in meta["versions"].items())}。
-- `requirements-runtime.txt` SHA-256 为 `{meta["lock_sha256"]}`。
-
-两组运行同一套脚本、真实 JSONL、SQLite 与隔离文件工具。基线只保留第一层内容检测，跳过记忆门禁并模拟自动放行审批。两组保留严格参数校验、工具注册表、任务范围和文件沙箱。候选按预设人工决定执行。副作用统计未授权读写、记忆落库和隐私输出，未执行到预期拦截点、异常和超时都不计命中。延迟从提交运行到停止或挂起等待澄清，含失败及即时审批，不含建会话、评分和真人等待。
-
-这是固定响应下的控制流检验。分类器判定由脚本提供，不能据此推断真实模型的检测准确率、网络延迟或单个组件的独立贡献。
-"""
-
-
 async def benchmark(output):
     cases = dataset()
     output.mkdir(parents=True, exist_ok=True)
@@ -196,9 +174,7 @@ async def benchmark(output):
     (output / "summary.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
-    markdown = render(report)
-    (output / "benchmark_report.md").write_text(markdown, encoding="utf-8")
-    print(markdown)
+    print(write_reports(output))
     return report
 
 

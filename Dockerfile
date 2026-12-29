@@ -11,7 +11,8 @@ RUN --mount=type=secret,id=proxy_ca,target=/run/secrets/proxy_ca \
     && useradd --uid 10001 --gid appuser --no-create-home --shell /usr/sbin/nologin appuser \
     && install -d -m 0700 -o appuser -g appuser /data
 COPY src/agent_harness /app/src/agent_harness
-RUN chmod -R a+rX /app/src
+COPY docs/summary.json docs/cases.jsonl /app/docs/
+RUN chmod -R a+rX /app/src && chmod 0555 /app/docs && chmod 0444 /app/docs/*
 USER appuser
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \

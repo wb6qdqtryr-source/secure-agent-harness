@@ -110,3 +110,8 @@ details pre{font-size:11px;background:#0c1924;padding:14px 22px;color:#b8cdd6}
  #composer button{padding-inline:11px}
  .scenes button{padding-inline:7px}
 }
+
+.reports{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:16px 0 -6px;font-size:13px}
+.reports a{color:var(--teal);font-weight:600;text-decoration:none;padding:5px 0}
+.reports a:hover{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:570px){.reports{font-size:12px;gap:2px 12px}.reports strong{width:100%}}

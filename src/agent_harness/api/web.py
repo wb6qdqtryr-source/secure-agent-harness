@@ -12,7 +12,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryFile
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agent_harness.adapters.llm.demo import DOCUMENTS, PRESETS, WEB_PATHS
 from agent_harness.api.public_demo import RunQuota
+from agent_harness.benchmark import report
 from agent_harness.domain.models import TaskSpec
 
 STATIC = Path(__file__).with_name("static")
@@ -211,6 +212,26 @@ def mount_web(app, harness, mock, view, decision_model, *, demo=None, origin=Non
     )
 
     Owner = Annotated[UUID, Depends(authenticate)]
+
+    @router.get("/benchmark/report")
+    def benchmark_report(
+        format: Literal["md", "html"] = "html", download: Literal["0", "1"] = "0"
+    ):
+        markdown = format == "md"
+        render = report.render_markdown if markdown else report.render_html
+        try:
+            content = render(*report.read_snapshot())
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(503, "benchmark snapshot unavailable") from exc
+        disposition = "attachment" if markdown or download == "1" else "inline"
+        return Response(
+            content,
+            media_type="text/markdown" if markdown else "text/html",
+            headers={
+                "Content-Disposition": f'{disposition}; filename="benchmark_report.{format}"',
+                "Content-Security-Policy": report.CSP,
+            },
+        )
 
     @router.get("/config")
     async def config(request: Request, response: Response):

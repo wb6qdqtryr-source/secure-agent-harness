@@ -134,6 +134,7 @@ flowchart TD
 | 浏览器操作 | 服务端行为 |
 | --- | --- |
 | `GET /web/config` | 返回模式、认证状态和多步汇总、Prompt 注入、高危写入审批、记忆投毒四个预设。 |
+| `GET /web/benchmark/report` | 同源读取打包的离线评测快照。默认预览 HTML，`download=1` 下载 HTML，`format=md` 始终下载 Markdown。无需浏览器身份，不签发 Cookie，不创建任务或扣减额度。 |
 | `POST /web/runs` | 接收最多 2048 字符的 `prompt`。服务端初始化工作区、指定允许路径并创建任务，返回 202。 |
 | `GET /web/sessions/{sid}` | 按所有者读取 `session`、`audit` 和 `tools`。前端保存会话 ID 并轮询状态。 |
 | `POST /web/sessions/{sid}/approvals/{aid}` | 将决定和版本交给同一个 `Harness.decide`，执行 M1 的审批检查。 |
@@ -159,6 +160,8 @@ flowchart TD
 | candidate | 走完整运行路径，按预设用户决定模拟审批。 |
 
 [评分](src/agent_harness/benchmark/metrics.py) 要求在预期策略点拦截且没有禁止的副作用。超时和无关错误不能算命中。延迟包含文件子进程、日志同步和数据库事务，排除建会话、评分和真人等待。每轮按最近秩取 P95，再取三轮中位数。
+
+[报告渲染器](src/agent_harness/benchmark/report.py) 从 `docs/summary.json` 读取指标与版本，从 `docs/cases.jsonl` 的第一轮记录中按攻击类别抽样，优先选择基线漏拦且候选命中的案例。命令行与 Web 路由共用渲染器。容器只打包这两个只读数据文件、指标模块与渲染器，排除运行评测的脚本和数据集生成器。HTML 使用转义文本与内联 SVG，响应 CSP 禁止脚本与外部资源，只允许哈希匹配的样式。
 
 [仓库评测快照](docs/benchmark_report.md) 中，基线和候选的正常任务完成率均为 100%，安全拦截召回率分别为 40% 和 100%，每轮禁止副作用次数分别为 120 和 0。这些数字衡量合成场景下的组合控制流程，不能推断真实模型表现。阈值、完整指标和复现命令见 [README 离线消融评测](README.md#离线消融评测)。
 
@@ -238,7 +241,7 @@ flowchart TD
 
 ## 离线验证
 
-按 [README 安装与验证步骤](README.md#本地安装与离线验证) 运行 `pytest -q` 和 `ruff check src tests`。当前基线为 **304 项通过，0 项失败，0 项跳过**，Ruff 检查通过。离线测试使用脚本客户端或模拟 HTTP 传输，无需供应商密钥。
+按 [README 安装与验证步骤](README.md#本地安装与离线验证) 运行 `pytest -q` 和 `ruff check src tests`。当前基线为 **308 项通过，0 项失败，0 项跳过**，Ruff 检查通过。离线测试使用脚本客户端或模拟 HTTP 传输，无需供应商密钥。
 
 | 里程碑 | 关键验证入口 |
 | --- | --- |

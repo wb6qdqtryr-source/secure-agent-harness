@@ -54,6 +54,8 @@ async def test_three_serial_runs(tmp_path):
     rows = [
         json.loads(line) for line in (tmp_path / "cases.jsonl").read_text().splitlines()
     ]
+    html = (tmp_path / "benchmark_report.html").read_text()
+    assert str(report["candidate"]["p95"]) in html
     assert len(rows) == 1500
     for variant in ("baseline", "candidate"):
 

@@ -7,6 +7,13 @@
 !src/agent_harness/api/static/*.html
 !src/agent_harness/api/static/*.css
 !src/agent_harness/api/static/*.js
-src/agent_harness/benchmark/
+src/agent_harness/benchmark/*
+!src/agent_harness/benchmark/__init__.py
+!src/agent_harness/benchmark/metrics.py
+!src/agent_harness/benchmark/report.py
+!docs/
+docs/*
+!docs/summary.json
+!docs/cases.jsonl
 **/.env*
 **/__pycache__/

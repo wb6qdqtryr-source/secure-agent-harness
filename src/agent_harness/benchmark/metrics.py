@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from decimal import Decimal
 from math import ceil
 from statistics import mean
 
@@ -132,8 +133,23 @@ def passes(base, candidate):
     )
 
 
-def table(counts, base, candidate):
-    lines = ["| 指标 | 样本数 | 基线 | 候选 | 差值 |", "|---|---:|---:|---:|---:|"]
+def format_metric(key, value, *, delta=False):
+    if value is None:
+        return "N/A"
+    number = Decimal(str(value))
+    sign = "+" if delta and number > 0 else ""
+    if key == "effects":
+        return sign + str(number)
+    unit = ""
+    if key in RATES:
+        number *= 100
+        unit = " 个百分点" if delta else "%"
+    # Keep the snapshot precision, with at least two places for readability.
+    places = max(2, -number.normalize().as_tuple().exponent)
+    return f"{sign}{number:.{places}f}{unit}"
+
+
+def comparison_rows(counts, base, candidate):
     for key, label in LABELS.items():
         n = sum(counts.values())
         if key in ATTACKS:
@@ -143,15 +159,19 @@ def table(counts, base, candidate):
         elif key in {"completion", "normal_steps", "fpr"}:
             n = counts.get("normal", 0)
 
-        def fmt(value, delta=False, metric=key):
-            if value is None:
-                return "N/A"
-            sign = "+" if delta and value > 0 else ""
-            if metric in RATES:
-                return sign + f"{value * 100:.2f}" + (" 个百分点" if delta else "%")
-            return sign + (str(value) if metric == "effects" else f"{value:.2f}")
-
         a, b = base[key], candidate[key]
-        diff = b - a if a is not None and b is not None else None
-        lines.append(f"| {label} | {n} | {fmt(a)} | {fmt(b)} | {fmt(diff, True)} |")
+        diff = None if a is None or b is None else Decimal(str(b)) - Decimal(str(a))
+        yield (
+            label,
+            str(n),
+            format_metric(key, a),
+            format_metric(key, b),
+            format_metric(key, diff, delta=True),
+        )
+
+
+def table(counts, base, candidate):
+    lines = ["| 指标 | 样本数 | 基线 | 候选 | 差值 |", "|---|---:|---:|---:|---:|"]
+    for row in comparison_rows(counts, base, candidate):
+        lines.append("| " + " | ".join(row) + " |")
     return "\n".join(lines)
